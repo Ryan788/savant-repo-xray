@@ -1,0 +1,520 @@
+{
+  "entry_points": [
+    {
+      "path": "src/bin/chrome-devtools-mcp.ts:24",
+      "description": "MCP server stdio entry point. Checks the Node version, sets the process title, then dynamically imports chrome-devtools-mcp-main.js."
+    },
+    {
+      "path": "src/bin/chrome-devtools-mcp-main.ts:31",
+      "description": "Main server entry. Parses CLI/config, creates BrowserManager and McpServer, wires stdout/stdin transport, and installs stdin-EOF and SIGTERM/SIGINT/SIGHUP shutdown handlers."
+    },
+    {
+      "path": "src/bin/chrome-devtools.ts:18",
+      "description": "chrome-devtools CLI entry point. Runs runCli(hideBin(process.argv)) after an update check."
+    },
+    {
+      "path": "src/daemon/daemon.ts:36",
+      "description": "Background daemon entry. Reads CHROME_DEVTOOLS_MCP_SESSION_ID, creates/validates the runtime directory and PID file, serves invoke_tool/status/stop over a Unix socket or Windows named pipe."
+    },
+    {
+      "path": "src/index.ts:64",
+      "description": "McpServer class. Registers tools, handles MCP roots, owns the TaskRunner, and installs the tools/call request handler."
+    }
+  ],
+  "auth_paths": [
+    {
+      "name": "Browser connection credentials (--wsEndpoint / --wsHeaders)",
+      "flow": [
+        "CLI or config parses --wsEndpoint only for ws:/wss: URLs and --wsHeaders as a JSON object whose values must be strings (src/config/browser-options.ts:58-120).",
+        "ServerConfig validates that wsHeaders implies wsEndpoint (src/config/mcp-options.ts:400-430).",
+        "BrowserManager#connect passes browserWSEndpoint and wsOptions {keepAlive: true, headers} straight to Puppeteer (src/BrowserManager.ts:430-520).",
+        "redactConnectOptionsForLogging strips URL userinfo/query and replaces every header value with [REDACTED] before logging (src/utils/logger.ts:83-145).",
+        "Puppeteer attaches to Chrome. Whoever holds the endpoint and headers has full browser control; the server performs no additional authentication of the peer beyond URL-scheme validation."
+      ],
+      "files": [
+        "src/config/browser-options.ts:58",
+        "src/config/browser-options.ts:83",
+        "src/BrowserManager.ts:430",
+        "src/utils/logger.ts:83",
+        "src/utils/logger.ts:105"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "name": "Daemon runtime directory, PID file, and socket integrity (POSIX)",
+      "flow": [
+        "Session IDs are accepted only if they match /^[a-fA-F0-9-]+$/ so they cannot escape the runtime directory (src/daemon/utils.ts:50-60).",
+        "The runtime directory is $XDG_RUNTIME_DIR/chrome-devtools-mcp[-session] or /tmp/chrome-devtools-mcp[-session]-<uid> (src/daemon/utils.ts:95-125).",
+        "The daemon creates the directory with mode 0700 and writes the PID file with O_NOFOLLOW and mode 0600 (src/daemon/daemon.ts:55-110).",
+        "Before connecting, the client checks that the directory, PID file, and socket are not symlinks, are owned by the current user, and are not group/world accessible or writable (src/daemon/utils.ts:150-260).",
+        "The socket is created with readableAll/writableAll false (src/daemon/daemon.ts:250-270)."
+      ],
+      "files": [
+        "src/daemon/utils.ts:50",
+        "src/daemon/utils.ts:150",
+        "src/daemon/daemon.ts:55",
+        "src/daemon/daemon.ts:250",
+        "tests/daemon/symlink.test.ts:25"
+      ],
+      "verdict": "protected"
+    },
+    {
+      "name": "Daemon named-pipe protection (Windows)",
+      "flow": [
+        "Windows uses a named pipe under \\\\.\\pipe\\chrome-devtools-mcp[-session]-<username> (src/daemon/utils.ts:80-95).",
+        "assertSecureRuntimeDir and assertSecureSocketPath return immediately on Windows, so ownership, symlink, and mode checks are skipped (src/daemon/utils.ts:150-215).",
+        "The username in the pipe name prevents cross-user squatting by name, but no explicit ACL is verified by the client."
+      ],
+      "files": [
+        "src/daemon/utils.ts:80",
+        "src/daemon/utils.ts:150"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "name": "Filesystem path authorization (MCP roots / --workspace / --allow-unrestricted-paths)",
+      "flow": [
+        "Client roots and configured filesystemRoot values are combined; the OS temp directory is always appended (src/McpContext.ts:360-390).",
+        "validatePath canonicalizes the target with realpath, canonicalizes every root, and rejects the path unless it is equal to or below a root (src/McpContext.ts:395-500).",
+        "If the client never negotiated roots and --allow-unrestricted-paths is set, validation is skipped and the canonical path is returned (src/McpContext.ts:415-430).",
+        "Writes go through #writeFile with O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW and mode 0600 (src/McpContext.ts:1180-1220).",
+        "The path is resolved again at the leaf so a symlink cannot redirect a validated path outside the roots (src/utils/files.ts:60-110)."
+      ],
+      "files": [
+        "src/McpContext.ts:360",
+        "src/McpContext.ts:395",
+        "src/McpContext.ts:1180",
+        "src/utils/files.ts:60",
+        "tests/roots.test.ts:30"
+      ],
+      "verdict": "protected"
+    },
+    {
+      "name": "URL navigation authorization (--allowedUrlPattern / --blockedUrlPattern / scheme checks)",
+      "flow": [
+        "Tool URL arguments go through validateUrl, which parses the URL and unwraps nested view-source: prefixes before checking the real target (src/utils/url.ts:300-390).",
+        "javascript:/data:/vbscript: are rejected when javascriptEvaluation is false; file: is rejected when fileNavigations is false; devtools: is always rejected; chrome-extension: requires categoryExtensions (src/utils/url.ts:320-390).",
+        "Allowed/blocked URLPatterns are validated to reject regex groups, named groups, and partial IPv4 wildcards, which Chrome cannot enforce on redirects or subresources (src/utils/url.ts:220-290).",
+        "Puppeteer launch/connect receives blocklist and allowlist, so the browser enforces them for targets and requests (src/BrowserManager.ts:300-360).",
+        "This is documented as a guardrail, not a network sandbox; hot-reloaded patterns do not detach already-open targets (docs/configuration.md)."
+      ],
+      "files": [
+        "src/utils/url.ts:220",
+        "src/utils/url.ts:300",
+        "src/BrowserManager.ts:300",
+        "docs/configuration.md"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "name": "JavaScript evaluation gate (--no-javascript-evaluation)",
+      "flow": [
+        "The flag removes evaluate_script, set_logpoints, and the slim evaluate tool, removes initScript from navigate_page, and rejects javascript:/data:/vbscript: navigations (src/config/mcp-options.ts:260-290; src/tools/pages.ts:330-420).",
+        "The option is explicitly documented as not a JavaScript sandbox: page scripts and JS triggered by clicks/typing still run (src/config/mcp-options.ts:270).",
+        "--experimentalDevtools exposes the DevTools UI, including the Console, to input tools and is not restricted by --no-javascript-evaluation (src/config/mcp-options.ts:200-215)."
+      ],
+      "files": [
+        "src/config/mcp-options.ts:200",
+        "src/config/mcp-options.ts:260",
+        "src/tools/pages.ts:330",
+        "SECURITY.md:80"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "name": "Tool capability and category gating",
+      "flow": [
+        "Category flags and tool conditions are evaluated per tool (src/config/category-options.ts:60-180).",
+        "ToolHandler#updateStatus computes a disabled reason from the mode, category flag, and conditions (src/ToolHandler.ts:250-320).",
+        "Via MCP, a disabled tool throws ProtocolError InvalidParams; in CLI mode it stays callable and returns the reason text (src/ToolHandler.ts:520-570).",
+        "This is a capability/feature gate for a trusted local client, not an authentication boundary."
+      ],
+      "files": [
+        "src/config/category-options.ts:60",
+        "src/ToolHandler.ts:250",
+        "src/ToolHandler.ts:520",
+        "src/tools/ToolDefinition.ts:780"
+      ],
+      "verdict": "protected"
+    },
+    {
+      "name": "WebAuthn virtual authenticator (configure_webauthn)",
+      "flow": [
+        "The tool is only available with --categoryWebauthn (src/tools/webauthn.ts:15-60).",
+        "McpPage#configureWebAuthn enables the virtual authenticator environment and adds an authenticator with automaticPresenceSimulation: true (src/McpPage.ts:470-540).",
+        "Defaults are hasResidentKey=true, hasUserVerification=true, isUserVerified=true, so navigator.credentials.create/get succeed without any real user check (src/McpPage.ts:450-490).",
+        "This is a browser-testing feature, not an authentication check; any connected MCP client can drive it."
+      ],
+      "files": [
+        "src/tools/webauthn.ts:15",
+        "src/McpPage.ts:450",
+        "src/McpPage.ts:470",
+        "tests/tools/webauthn.test.ts:45"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "name": "Extension targets and service-worker access",
+      "flow": [
+        "Without --categoryExtensions, chrome-extension:// targets are filtered out of the browser connection and URL navigation is rejected (src/BrowserManager.ts:210-240; src/utils/url.ts:180-210).",
+        "With the flag, extension pages become listable pages and ServiceWorkerCollector subscribes to extension service workers, exposing console and network data as sw-N IDs (src/collectors/ServiceWorkerCollector.ts:210-300).",
+        "Extension tools can install, reload, trigger, and uninstall unpacked extensions, which is arbitrary browser-side code execution by design (src/tools/extensions.ts:15-120)."
+      ],
+      "files": [
+        "src/BrowserManager.ts:210",
+        "src/collectors/ServiceWorkerCollector.ts:210",
+        "src/tools/extensions.ts:15",
+        "src/McpContext.ts:820"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "name": "Release publishing via GitHub Actions OIDC",
+      "flow": [
+        "A chrome-devtools-mcp-v* tag triggers the publish workflows, which grant id-token: write and contents: read (.github/workflows/publish-to-npm-on-tag.yml:15-30).",
+        "npm publish --provenance uses OIDC trusted publishing; the MCP registry job runs mcp-publisher login github-oidc (.github/workflows/publish-to-mcp-registry-on-tag.yml:60-90).",
+        "The mcp-publisher archive is cosign-verified against the modelcontextprotocol/registry workflow identity before extraction (.github/workflows/publish-to-mcp-registry-on-tag.yml:35-60).",
+        "Actions are pinned by commit SHA."
+      ],
+      "files": [
+        ".github/workflows/publish-to-npm-on-tag.yml:15",
+        ".github/workflows/publish-to-mcp-registry-on-tag.yml:15",
+        ".github/workflows/publish-to-mcp-registry-on-tag.yml:35"
+      ],
+      "verdict": "protected"
+    },
+    {
+      "name": "Telemetry watchdog IPC",
+      "flow": [
+        "ClearcutLogger sends startup/daily-active events directly and routes tool events through WatchdogClient (src/telemetry/ClearcutLogger.ts:230-330).",
+        "WatchdogClient spawns a detached watchdog with stdin piped (src/telemetry/WatchdogClient.ts:30-90).",
+        "The watchdog parses newline-delimited JSON from stdin and hands events to ClearcutSender (src/telemetry/watchdog/main.ts:100-170).",
+        "There is no authentication on the local pipe; any same-user process that can write to the watchdog stdin could inject events. Impact is limited to telemetry integrity."
+      ],
+      "files": [
+        "src/telemetry/ClearcutLogger.ts:230",
+        "src/telemetry/WatchdogClient.ts:30",
+        "src/telemetry/watchdog/main.ts:100"
+      ],
+      "verdict": "unprotected"
+    }
+  ],
+  "data_flows": [
+    {
+      "name": "Browser cookies and auth headers to MCP client",
+      "source": "src/collectors/PageCollector.ts:330",
+      "sink": "src/formatters/NetworkFormatter.ts:200",
+      "description": "NetworkCollector stores HTTPRequest objects; get_network_request formats request/response headers (including Cookie and Set-Cookie) and bodies back to the client unless --redact-network-headers is set."
+    },
+    {
+      "name": "Web page content to the agent (prompt-injection surface)",
+      "source": "src/TextSnapshot.ts:80",
+      "sink": "src/McpResponse.ts:1000",
+      "description": "Accessibility snapshots, console messages, and page text are returned as-is in text or structured content. SECURITY.md treats this as expected and asks clients to use trusted content."
+    },
+    {
+      "name": "WebSocket credentials to Chrome",
+      "source": "src/config/browser-options.ts:83",
+      "sink": "src/BrowserManager.ts:430",
+      "description": "wsHeaders JSON is parsed into Record<string,string> and passed as wsOptions.headers to Puppeteer.connect together with browserWSEndpoint. Logs use a redacted copy."
+    },
+    {
+      "name": "Client roots to filesystem sink",
+      "source": "src/index.ts:230",
+      "sink": "src/McpContext.ts:395",
+      "description": "roots/list results plus configured filesystemRoot are stored via setRoots and consulted by validatePath on every file read/write."
+    },
+    {
+      "name": "Tool URL argument to navigation",
+      "source": "src/tools/pages.ts:200",
+      "sink": "src/utils/url.ts:300",
+      "description": "new_page/navigate_page/slim navigate call validateUrl before page.goto; the browser also enforces allow/block lists."
+    },
+    {
+      "name": "Upstream network-mock URL to server-side fetch",
+      "source": "src/tools/network.ts:250",
+      "sink": "src/utils/network.ts:80",
+      "description": "mock_network upstream URLs are validated, then fetched with manual redirect handling; each redirect hop is checked against the URL policy and cross-origin headers are dropped."
+    },
+    {
+      "name": "Tool file path to disk write",
+      "source": "src/ToolHandler.ts:220",
+      "sink": "src/McpContext.ts:1180",
+      "description": "verifyFilesSchema paths are canonicalized via validatePath before the handler runs; writes use O_NOFOLLOW and 0600."
+    },
+    {
+      "name": "Tool invocation telemetry to Clearcut",
+      "source": "src/ToolHandler.ts:600",
+      "sink": "src/telemetry/watchdog/ClearcutSender.ts:50",
+      "description": "Tool name, success, latency bucket, and sanitized parameter shapes (uid/reqid/msgid excluded, strings reduced to length buckets) are sent to Google Clearcut unless usage statistics are disabled."
+    }
+  ],
+  "architecture": {
+    "modules": [
+      {
+        "name": "Entry points",
+        "files": [
+          "src/bin/chrome-devtools-mcp.ts",
+          "src/bin/chrome-devtools-mcp-main.ts",
+          "src/bin/chrome-devtools.ts"
+        ],
+        "responsibility": "Wire process arguments, transports, shutdown handling, and update checks to the server or CLI."
+      },
+      {
+        "name": "Configuration",
+        "files": [
+          "src/config/ConfigParser.ts",
+          "src/config/ServerConfig.ts",
+          "src/config/mcp-options.ts",
+          "src/config/browser-options.ts",
+          "src/config/puppeteer-options.ts",
+          "src/config/tool-options.ts",
+          "src/config/category-options.ts",
+          "src/config/ConfigLocator.ts",
+          "src/config/ConfigWatcher.ts"
+        ],
+        "responsibility": "Layer CLI, config file, environment, and defaults into a validated ReadonlyServerConfig and support hot reload."
+      },
+      {
+        "name": "Core server",
+        "files": [
+          "src/index.ts",
+          "src/ToolHandler.ts",
+          "src/McpResponse.ts",
+          "src/SlimMcpResponse.ts"
+        ],
+        "responsibility": "Register tools, gate capabilities, schedule tool calls, validate inputs, and format responses."
+      },
+      {
+        "name": "Context and page state",
+        "files": [
+          "src/McpContext.ts",
+          "src/McpPage.ts",
+          "src/McpWorker.ts",
+          "src/TextSnapshot.ts",
+          "src/LogpointManager.ts",
+          "src/NetworkOverrideManager.ts"
+        ],
+        "responsibility": "Own browser/page/worker lifecycles, path validation, snapshots, emulation, logpoints, and network mocks."
+      },
+      {
+        "name": "Collectors",
+        "files": [
+          "src/collectors/PageCollector.ts",
+          "src/collectors/ServiceWorkerCollector.ts"
+        ],
+        "responsibility": "Collect console messages, issues, uncaught errors and network requests per page/navigation and per extension service worker."
+      },
+      {
+        "name": "Formatters",
+        "files": [
+          "src/formatters/ConsoleFormatter.ts",
+          "src/formatters/NetworkFormatter.ts",
+          "src/formatters/SnapshotFormatter.ts",
+          "src/formatters/CssFormatter.ts",
+          "src/formatters/IssueFormatter.ts",
+          "src/formatters/HeapSnapshotFormatter.ts",
+          "src/formatters/CommentFormatter.ts",
+          "src/formatters/LogpointFormatter.ts",
+          "src/formatters/WebAuthnFormatter.ts",
+          "src/formatters/RemoteObjectFormatter.ts"
+        ],
+        "responsibility": "Turn collected browser data into text and structured JSON with truncation and redaction."
+      },
+      {
+        "name": "Tools",
+        "files": [
+          "src/tools/tools.ts",
+          "src/tools/ToolDefinition.ts",
+          "src/tools/pages.ts",
+          "src/tools/input.ts",
+          "src/tools/script.ts",
+          "src/tools/network.ts",
+          "src/tools/console.ts",
+          "src/tools/performance.ts",
+          "src/tools/lighthouse.ts",
+          "src/tools/memory.ts",
+          "src/tools/extensions.ts",
+          "src/tools/comments.ts",
+          "src/tools/webauthn.ts",
+          "src/tools/webmcp.ts",
+          "src/tools/thirdPartyDeveloper.ts",
+          "src/tools/slim/tools.ts"
+        ],
+        "responsibility": "Declare MCP tool schemas, handlers, categories, conditions, concurrency and file-verification rules."
+      },
+      {
+        "name": "Daemon / CLI client",
+        "files": [
+          "src/daemon/daemon.ts",
+          "src/daemon/chrome-devtools-cli.ts",
+          "src/daemon/client.ts",
+          "src/daemon/utils.ts",
+          "src/daemon/types.ts"
+        ],
+        "responsibility": "Run a background MCP server and expose tool calls through chrome-devtools subcommands over a local socket/pipe."
+      },
+      {
+        "name": "Telemetry",
+        "files": [
+          "src/telemetry/ClearcutLogger.ts",
+          "src/telemetry/WatchdogClient.ts",
+          "src/telemetry/watchdog/main.ts",
+          "src/telemetry/watchdog/ClearcutSender.ts",
+          "src/telemetry/transformation.ts",
+          "src/telemetry/persistence.ts"
+        ],
+        "responsibility": "Collect usage metrics, sanitize parameters, and upload them through a detached watchdog process."
+      },
+      {
+        "name": "DevTools bridge",
+        "files": [
+          "src/devtools/DevtoolsUtils.ts",
+          "src/devtools/DevToolsCommentBridge.ts",
+          "src/devtools/McpHostBindingAdapter.ts",
+          "src/devtools/issueDescriptions.ts"
+        ],
+        "responsibility": "Host the DevTools frontend inside the MCP server for source maps, CSS, stack traces, issues, and comment threads."
+      },
+      {
+        "name": "Processors",
+        "files": [
+          "src/processors/ChunkedTraceParser.ts",
+          "src/processors/PerformanceTrace.ts",
+          "src/processors/HeapSnapshotManager.ts"
+        ],
+        "responsibility": "Parse large performance traces in bounded chunks and load/query heap snapshots in workers."
+      },
+      {
+        "name": "Third-party bundles",
+        "files": [
+          "src/third_party/index.ts",
+          "src/third_party/browser.ts",
+          "src/third_party/cli.ts",
+          "src/third_party/zod.ts"
+        ],
+        "responsibility": "Split MCP SDK/zod (light) from Puppeteer/DevTools (lazy heavy) and keep the CLI on a small import path."
+      }
+    ],
+    "dependencies": [
+      {"from": "src/bin/chrome-devtools-mcp-main.ts", "to": "src/config/ConfigParser.ts"},
+      {"from": "src/bin/chrome-devtools-mcp-main.ts", "to": "src/BrowserManager.ts"},
+      {"from": "src/bin/chrome-devtools-mcp-main.ts", "to": "src/index.ts"},
+      {"from": "src/index.ts", "to": "src/ToolHandler.ts"},
+      {"from": "src/index.ts", "to": "src/McpContext.ts"},
+      {"from": "src/ToolHandler.ts", "to": "src/McpResponse.ts"},
+      {"from": "src/ToolHandler.ts", "to": "src/telemetry/ClearcutLogger.ts"},
+      {"from": "src/McpContext.ts", "to": "src/McpPage.ts"},
+      {"from": "src/McpContext.ts", "to": "src/collectors/ServiceWorkerCollector.ts"},
+      {"from": "src/McpPage.ts", "to": "src/collectors/PageCollector.ts"},
+      {"from": "src/McpPage.ts", "to": "src/devtools/DevtoolsUtils.ts"},
+      {"from": "src/McpPage.ts", "to": "src/NetworkOverrideManager.ts"},
+      {"from": "src/McpResponse.ts", "to": "src/formatters/NetworkFormatter.ts"},
+      {"from": "src/McpResponse.ts", "to": "src/formatters/ConsoleFormatter.ts"},
+      {"from": "src/formatters/NetworkFormatter.ts", "to": "src/utils/text.ts"},
+      {"from": "src/utils/network.ts", "to": "src/utils/url.ts"},
+      {"from": "src/daemon/chrome-devtools-cli.ts", "to": "src/daemon/client.ts"},
+      {"from": "src/daemon/chrome-devtools-cli.ts", "to": "src/config/ConfigParser.ts"},
+      {"from": "src/daemon/client.ts", "to": "src/daemon/utils.ts"},
+      {"from": "src/telemetry/ClearcutLogger.ts", "to": "src/telemetry/WatchdogClient.ts"},
+      {"from": "src/telemetry/WatchdogClient.ts", "to": "src/telemetry/watchdog/main.ts"},
+      {"from": "src/telemetry/watchdog/main.ts", "to": "src/telemetry/watchdog/ClearcutSender.ts"},
+      {"from": "src/tools/tools.ts", "to": "src/tools/ToolDefinition.ts"},
+      {"from": "src/config/ServerConfig.ts", "to": "src/config/mcp-options.ts"}
+    ]
+  },
+  "security_findings": [
+    {
+      "severity": "medium",
+      "title": "MCP client is fully trusted; browser data and page content cross the trust boundary unfiltered",
+      "file": "SECURITY.md:25",
+      "detail": "The server runs with the user's privileges and returns cookies, auth headers, response bodies, console output, and page text to the MCP client. SECURITY.md explicitly scopes out prompt injection and treats the host environment (cwd, env, npm config, Chrome binary) as trusted. The cookie-debugging and network tools make this exposure a first-class workflow.",
+      "recommendation": "Keep using it only with trusted clients and web content; for untrusted sites, run in an OS sandbox or VM and prefer --experimentalStructuredContent to keep machine-readable structure. Consider defaulting --redactNetworkHeaders to true for agent-facing sessions."
+    },
+    {
+      "severity": "medium",
+      "title": "Web content can inject instructions into the agent",
+      "file": "src/TextSnapshot.ts:80",
+      "detail": "take_snapshot, list_console_messages, and page text are returned verbatim to the model. A malicious page can embed instructions that the agent treats as user intent. SECURITY.md documents this as accepted behavior rather than a vulnerability.",
+      "recommendation": "Treat all page-derived output as untrusted in the client; use structured output and explicit confirmations before destructive actions; consider wrapping page content in clear delimiters in future versions."
+    },
+    {
+      "severity": "medium",
+      "title": "--experimentalDevtools bypasses the --no-javascript-evaluation restriction",
+      "file": "src/config/mcp-options.ts:205",
+      "detail": "The help text and SECURITY.md state that with --experimentalDevtools, input tools can drive the DevTools UI, including a Console that evaluates JavaScript in the inspected page, regardless of --no-javascript-evaluation.",
+      "recommendation": "Do not combine --experimentalDevtools with a policy that relies on --no-javascript-evaluation. If a real execution boundary is required, use OS sandboxing or a separate browser profile/VM."
+    },
+    {
+      "severity": "medium",
+      "title": "URL allow/block lists are guardrails, not a network sandbox",
+      "file": "docs/configuration.md:150",
+      "detail": "Patterns only apply to targets the server is attached to and cannot enforce constructs Chrome does not enforce on redirects/subresources (regex groups, named groups, partial IPv4 wildcards are rejected). Hot-reloaded restrictions do not detach targets already open on a newly disallowed URL.",
+      "recommendation": "For full network confinement use an OS/VM-level firewall. Avoid reloading patterns while the browser has sensitive tabs open, or close and reconnect."
+    },
+    {
+      "severity": "medium",
+      "title": "Windows named-pipe daemon skips ownership and permission checks",
+      "file": "src/daemon/utils.ts:150",
+      "detail": "assertSecureRuntimeDir and assertSecureSocketPath return immediately when IS_WINDOWS is true. The pipe name includes the username, but the client does not verify a pipe ACL or reject a squatted pipe beyond process-identity checks.",
+      "recommendation": "Apply and verify a restrictive ACL on the named pipe (owner-only) and validate the pipe owner before connecting, mirroring the POSIX uid checks."
+    },
+    {
+      "severity": "medium",
+      "title": "With --categoryExtensions the server can install arbitrary unpacked extensions",
+      "file": "src/tools/extensions.ts:15",
+      "detail": "install_extension takes a path and loads it into the browser; reload/trigger/uninstall operate by ID. A malicious MCP client or prompt-injected agent with this flag can execute arbitrary extension code in the browser context.",
+      "recommendation": "Enable --categoryExtensions only when needed and validate extension paths against workspace roots (already done via verifyFilesSchema) plus user confirmation in the client."
+    },
+    {
+      "severity": "low",
+      "title": "--allow-unrestricted-paths disables workspace path confinement",
+      "file": "src/config/mcp-options.ts:330",
+      "detail": "When the client does not negotiate roots and this flag is set, validatePath returns any canonical path. This is intended for trusted local clients but removes the main filesystem guardrail.",
+      "recommendation": "Prefer --workspace=<dir> over --allow-unrestricted-paths; keep the flag off for agent sessions that may process untrusted content."
+    },
+    {
+      "severity": "low",
+      "title": "WebSocket credentials are visible in process arguments",
+      "file": "src/config/browser-options.ts:83",
+      "detail": "wsHeaders values (e.g. Authorization bearer tokens) are passed on the CLI/daemon command line. Logs and status output are redacted, but local process listings (ps, /proc/<pid>/cmdline) can expose them to the same user or privileged observers.",
+      "recommendation": "Prefer a config file with restrictive permissions or environment-based secret injection over command-line headers; consider reading wsHeaders from stdin or a file descriptor."
+    },
+    {
+      "severity": "low",
+      "title": "Virtual WebAuthn authenticator auto-approves with default verified user",
+      "file": "src/McpPage.ts:470",
+      "detail": "configure_webauthn installs an authenticator with automaticPresenceSimulation and isUserVerified defaulting to true, so any connected client can make passkey create/get succeed for the page.",
+      "recommendation": "This is test-only; keep --categoryWebauthn off unless explicitly testing passkey flows, and do not treat it as an authentication control."
+    },
+    {
+      "severity": "low",
+      "title": "Usage statistics are enabled by default and sent to Google",
+      "file": "src/config/mcp-options.ts:240",
+      "detail": "Tool names, success, latency buckets, and sanitized parameter shapes are uploaded to Clearcut unless --no-usage-statistics or CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS/CI is set. uid/reqid/msgid are excluded and strings are length-bucketed, but the data still leaves the machine.",
+      "recommendation": "Set CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS=true in sensitive environments; review the sanitization when adding new tool parameters."
+    },
+    {
+      "severity": "low",
+      "title": "Update check shells out to npm and spawns a detached process",
+      "file": "src/bin/check-latest-version.ts:20",
+      "detail": "getRegistry() runs `npm config get registry` with execSync and the check spawns check-latest-version.js detached. SECURITY.md marks npm config and PATH as trusted, so this is accepted, but it does execute user-controlled npm shims.",
+      "recommendation": "Keep treating the working directory and environment as trusted; set CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS in untrusted workspaces."
+    },
+    {
+      "severity": "info",
+      "title": "OS temp directory is always an allowed filesystem root",
+      "file": "src/McpContext.ts:370",
+      "detail": "roots() appends os.tmpdir() even when the client sends an empty roots list, so temp paths stay writable. Temp file names are validated to reject directory components.",
+      "recommendation": "Use a private temp directory when handling sensitive captures; on multi-user hosts consider a per-user temp root."
+    },
+    {
+      "severity": "info",
+      "title": "Path and URL escaping is applied to log and error output",
+      "file": "src/utils/logger.ts:56",
+      "detail": "stripTerminalEscapes removes CSI/OSC and control characters, escapeForLog JSON-escapes paths, and redactUrlForLogging removes userinfo/query. This mitigates terminal escape injection from page-controlled strings.",
+      "recommendation": "Keep using these helpers for any new log or error line that interpolates tool arguments or page content."
+    }
+  ],
+  "summary": "## Summary\n\nThere is no end-user login, session-token, or role system in this repository. It is a local MCP server/CLI that drives a user-owned Chrome, so the real trust boundaries are: the MCP client, the local OS user, the browser endpoint, and the filesystem.\n\n**Most important**\n1. The MCP client is fully trusted by design. Browser cookies, auth headers, response bodies, console output, and page text are sent back to it verbatim (SECURITY.md; src/formatters/NetworkFormatter.ts). Page content is also a prompt-injection vector.\n2. `--experimentalDevtools` can drive the DevTools Console and bypasses `--no-javascript-evaluation` (src/config/mcp-options.ts:205).\n3. URL allow/block patterns are guardrails, not a sandbox: they only cover attached targets and cannot enforce constructs Chrome ignores on redirects/subresources (docs/configuration.md; src/utils/url.ts).\n4. Windows daemon pipes skip the ownership/symlink/mode checks that the POSIX socket path performs (src/daemon/utils.ts:150).\n\n**Well-protected areas**\n- POSIX daemon runtime dir/PID/socket: 0700 dir, 0600 O_NOFOLLOW PID file, uid and permission checks before connect.\n- Filesystem paths: realpath-based root confinement, O_NOFOLLOW writes, 0600 mode, temp-dir fallback, explicit `--workspace` roots.\n- URL schemes: javascript/data/vbscript, file, devtools, and chrome-extension are gated; view-source is unwrapped before checks.\n- Release publishing: GitHub OIDC with `id-token: write`, npm provenance, cosign-verified mcp-publisher, SHA-pinned actions.\n\n**Other observations**\n- `wsHeaders` secrets appear in process arguments; logs/status are redacted.\n- WebAuthn virtual authenticator defaults to an auto-verified user (test-only).\n- Usage telemetry is on by default (opt out with `--no-usage-statistics` or env vars).\n- Extension tools with `--categoryExtensions` can install arbitrary unpacked extensions into the browser."
+}

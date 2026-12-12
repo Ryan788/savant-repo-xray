@@ -1,0 +1,26 @@
+{
+  "mode": "mock",
+  "task": "auth",
+  "model": "subq-savant-1.4",
+  "effort": "high",
+  "window_tokens": 4194304,
+  "max_tokens": 100000,
+  "packed_files": 381,
+  "packed_chars": 3569390,
+  "prompt_chars": 3571266,
+  "approx_prompt_tokens": 892817,
+  "budget_tokens": 4094304,
+  "fits": true,
+  "usage": {
+    "prompt_tokens": 892817,
+    "completion_tokens": 0,
+    "total_tokens": 892817,
+    "reasoning_tokens": 0,
+    "cached_tokens": 0,
+    "note": "mock: token counts are the chars/4 estimate, not API usage"
+  },
+  "cost_usd": 0.089282,
+  "ttft_ms": 0,
+  "total_ms": 0,
+  "finish_reason": "mock"
+}

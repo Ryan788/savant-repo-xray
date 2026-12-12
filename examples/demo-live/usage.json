@@ -1,0 +1,25 @@
+{
+  "mode": "live",
+  "task": "auth",
+  "model": "subq-savant-1.4",
+  "effort": "high",
+  "window_tokens": 4194304,
+  "max_tokens": 100000,
+  "packed_files": 383,
+  "packed_chars": 3679933,
+  "prompt_chars": 3681811,
+  "approx_prompt_tokens": 920453,
+  "budget_tokens": 4094304,
+  "fits": true,
+  "usage": {
+    "prompt_tokens": 928174,
+    "completion_tokens": 14088,
+    "total_tokens": 942262,
+    "reasoning_tokens": 6139,
+    "cached_tokens": 928128
+  },
+  "cost_usd": 0.01633,
+  "ttft_ms": 8806,
+  "total_ms": 220723,
+  "finish_reason": "stop"
+}

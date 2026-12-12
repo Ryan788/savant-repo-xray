@@ -1,0 +1,36 @@
+{
+  "entry_points": [
+    {
+      "path": "package.json",
+      "description": "MOCK: first packed file, not a verified entry point."
+    }
+  ],
+  "auth_paths": [],
+  "data_flows": [],
+  "architecture": {
+    "modules": [
+      {
+        "name": "mock-module",
+        "files": [
+          ".agents/plugins/marketplace.json",
+          ".claude-plugin/marketplace.json",
+          ".claude-plugin/plugin.json",
+          ".codex-plugin/plugin.json",
+          ".cursor-plugin/plugin.json"
+        ],
+        "responsibility": "MOCK: placeholder module listing, not a real analysis."
+      }
+    ],
+    "dependencies": []
+  },
+  "security_findings": [
+    {
+      "severity": "info",
+      "title": "MOCK RESULT",
+      "file": "n/a",
+      "detail": "This is a canned mock response used to test the pipeline without calling the Savant API. No real findings are present.",
+      "recommendation": "Run a real Savant request to get real findings."
+    }
+  ],
+  "summary": "## Mock report (auth)\n\nThis report was generated with `--mock`. It exercises the packer, JSON validation, markdown and HTML report generation, and usage accounting, but **contains no real Savant analysis**. Run without `--mock` (with `SUBQ_API_KEY` set) for real results."
+}

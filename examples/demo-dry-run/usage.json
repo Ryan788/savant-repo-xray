@@ -1,0 +1,15 @@
+{
+  "mode": "dry-run",
+  "task": "auth",
+  "model": "subq-savant-1.4",
+  "window_tokens": 4194304,
+  "max_tokens": 100000,
+  "packed_files": 381,
+  "packed_chars": 3569390,
+  "prompt_chars": 3571266,
+  "approx_prompt_tokens": 892817,
+  "budget_tokens": 4094304,
+  "fits": true,
+  "estimated_input_cost_usd_at_approx_tokens": 0.0893,
+  "note": "dry-run: no API call made; token count is chars/4 estimate, actual usage comes from the API response"
+}

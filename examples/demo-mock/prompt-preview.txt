@@ -1,0 +1,113 @@
+You are analysing a complete software repository, supplied in full below in a single request. Do NOT assume files exist that are not listed. Cite every claim with file:line from the supplied source.
+
+TASK FOCUS: Pay special attention to authentication and authorization: every login, session, token, API key, permission check, role gate, middleware guard, and trust boundary. Map each auth path end-to-end.
+
+Return STRICT JSON only, no markdown fences, no commentary outside the JSON, with exactly these top-level keys:
+{
+  "entry_points": [{"path": "file:line", "description": "..."}],
+  "auth_paths": [{"name": "...", "flow": ["step 1", "step 2"], "files": ["file:line"], "verdict": "protected|partial|unprotected|unclear"}],
+  "data_flows": [{"name": "...", "source": "file:line", "sink": "file:line", "description": "..."}],
+  "architecture": {"modules": [{"name": "...", "files": ["..."], "responsibility": "..."}], "dependencies": [{"from": "...", "to": "..."}]},
+  "security_findings": [{"severity": "high|medium|low|info", "title": "...", "file": "file:line", "detail": "...", "recommendation": "..."}],
+  "summary": "markdown summary, max 40 lines, with the most important findings first"
+}
+
+Rules:
+- If a category has nothing found in the supplied source, use an empty array, never invent entries.
+- Prefer precision over coverage: a short verified list beats a long guessed one.
+- "summary" is the only free-text markdown field; everything else is structured.
+
+REPOSITORY (381 files):
+===== FILE: .agents/plugins/marketplace.json =====
+{
+  "name": "chrome-devtools-plugins",
+  "interface": {
+    "displayName": "Chrome DevTools"
+  },
+  "plugins": [
+    {
+      "name": "chrome-devtools-mcp",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Coding"
+    }
+  ]
+}
+
+
+===== FILE: .claude-plugin/marketplace.json =====
+{
+  "name": "chrome-devtools-plugins",
+  "version": "1.14.0",
+  "description": "Bundled plugins for actuating and debugging the Chrome browser.",
+  "repository": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+  "owner": {
+    "name": "Chrome DevTools Team",
+    "email": "devtools-dev@chromium.org"
+  },
+  "plugins": [
+    {
+      "name": "chrome-devtools-mcp",
+      "source": "./",
+      "description": "Reliable automation, in-depth debugging, and performance analysis in Chrome using Chrome DevTools and Puppeteer"
+    }
+  ]
+}
+
+
+===== FILE: .claude-plugin/plugin.json =====
+{
+  "name": "chrome-devtools-mcp",
+  "version": "1.14.0",
+  "description": "Reliable automation, in-depth debugging, and performance analysis in Chrome using Chrome DevTools and Puppeteer",
+  "mcpServers": {
+    "chrome-devtools": {
+      "command": "npx",
+      "args": [
+        "--prefix",
+        "${CLAUDE_PLUGIN_DATA}",
+        "chrome-devtools-mcp@1.14.0"
+      ]
+    }
+  }
+}
+
+
+===== FILE: .codex-plugin/plugin.json =====
+{
+  "name": "chrome-devtools-mcp",
+  "version": "1.14.0",
+  "description": "Reliable automation, in-depth debugging, and performance analysis in Chrome using Chrome DevTools and Puppeteer",
+  "author": {
+    "name": "Google Chrome",
+    "url": "https://developer.chrome.com/"
+  },
+  "homepage": "https://developer.chrome.com/docs/devtools/agents",
+  "repository": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+  "license": "Apache-2.0",
+  "keywords": [
+    "browser",
+    "chrome",
+    "debugging",
+    "mcp",
+    "performance"
+  ],
+  "skills": "./skills/",
+  "mcpServers": {
+    "chrome-devtools": {
+      "command": "npx",
+      "args": [
+        "chrome-devtools-mcp@1.14.0"
+      ]
+    }
+  },
+  "interface": {
+    "displayName": "Chrome DevTools",
+    "shortDescription": "Automate, debug, and analyze Chrome with DevTools",
+    "longDescription": "Give your coding agent reliable Chrome automation, in-depth debugging, and performance analysis through Chrome DevTools and Puppeteer. Inspect page

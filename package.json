@@ -1,0 +1,1 @@
+{"bin":{"savant-repo-xray":"./xray.mjs"},"description":"Map a whole repository in ONE SubQ Savant request — auth paths, architecture, security findings. No chunking, no RAG.","engines":{"node":">=18"},"license":"MIT","name":"savant-repo-xray","scripts":{"xray":"node xray.mjs"},"type":"module","version":"1.0.0"}
